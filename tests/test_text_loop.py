@@ -7,7 +7,15 @@ import os
 import threading
 import time
 
+import shutil
+import tempfile
+from pathlib import Path
+
 os.environ["JARVIS_TOKEN"] = "test-token"
+# throwaway data dir so the test never touches the real memory/history
+_tmp = Path(tempfile.mkdtemp(prefix="jarvis-test-"))
+shutil.copy(Path(__file__).resolve().parent.parent / "jarvis-data" / "config.yaml", _tmp)
+os.environ["JARVIS_DATA"] = str(_tmp)
 
 import uvicorn
 import websockets
@@ -28,7 +36,7 @@ class FakeLLM:
 
 
 main_mod.JARVIS_TOKEN = "test-token"
-main_mod.Agent = lambda: agent_mod.Agent(llm=FakeLLM())
+main_mod.Agent = lambda **kw: agent_mod.Agent(llm=FakeLLM(), **kw)
 
 
 async def check():

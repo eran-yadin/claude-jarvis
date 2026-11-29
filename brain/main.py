@@ -33,7 +33,8 @@ async def ws(websocket: WebSocket):
         await websocket.close(code=4401, reason="unauthorized")
         return
     try:
-        agent = Agent()   # one conversation per connection
+        peer = websocket.client
+        agent = Agent(client=f"{peer.host}:{peer.port}" if peer else "")   # one conversation per connection
     except Exception as e:
         log.error("could not start agent: %s", e)
         await websocket.send_text(f"Brain error: {e}")
