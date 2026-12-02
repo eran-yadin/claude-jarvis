@@ -10,11 +10,19 @@ llm:
   max_tokens: 1024
   max_steps: 8           # hard cap on tool-loop rounds per command (cost guard)
 
-voice:                   # used from job 3
+voice:                   # used from job 3 (the voice client, client/voice.py)
   listen_mode: wake_word # wake_word | push_to_talk
-  wake_word: hey jarvis
-  max_record_seconds: 15
-  push_to_talk_input: hotkey   # later: hardware button
+  wake_word: hey_jarvis  # openWakeWord model name in models_dir/wakeword
+  wake_threshold: 0.5    # raise if it wakes by itself, lower if it misses you
+  max_record_seconds: 15 # hard limit, so a false wake can't become an open mic
+  silence_seconds: 0.8   # this much quiet after you speak ends the recording
+  no_speech_seconds: 4   # give up if nothing is said after the wake word
+  stt_model: base.en     # faster-whisper; base.en ~0.6 s on the laptop CPU, small.en ~1.5 s
+  tts_voice: en_GB-alan-medium
+  models_dir: ~/.local/share/jarvis/models   # local, outside the repo
+  chime: true
+  input_device: null     # null = system default mic
+  push_to_talk_input: control_socket   # `python -m client.ctl ptt` (hotkey now, hardware button later)
 
 pc_control:              # used from job 4
   allowed_apps: []

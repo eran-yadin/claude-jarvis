@@ -12,6 +12,24 @@ dependencies = [
     "python-dotenv",
 ]
 
+[dependency-groups]
+# only the voice client needs these. uv installs them by default; the brain on
+# the server skips them with `uv sync --no-group voice` (or a plain pip install -e .)
+voice = [
+    "numpy",
+    "sounddevice",
+    "openwakeword",
+    "onnxruntime",
+    "faster-whisper",
+    "piper-tts",
+]
+
+[tool.uv]
+default-groups = ["voice"]
+# openwakeword pulls tflite-runtime on Linux, which has no wheels for new Pythons;
+# we use its ONNX backend instead, so drop it.
+override-dependencies = ["tflite-runtime; sys_platform == 'never'"]
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
