@@ -17,7 +17,8 @@ voice:                   # used from job 3 (the voice client, client/voice.py)
   wake_word: hey_jarvis  # openWakeWord model name in models_dir/wakeword
   wake_threshold: 0.5    # raise if it wakes by itself, lower if it misses you
   max_record_seconds: 15 # hard limit, so a false wake can't become an open mic
-  silence_seconds: 0.8   # this much quiet after you speak ends the recording
+  silence_seconds: 0.6   # this long without speech (silero VAD, so noise doesn't count) ends the recording
+  vad_threshold: 0.5     # 0..1 how sure the VAD must be that it hears a voice
   no_speech_seconds: 4   # give up if nothing is said after the wake word
   follow_up_seconds: 6   # after a reply, keep listening this long for a follow-up (no wake word). 0 = off
   follow_up_question_seconds: 10   # same, when he just asked you something (like a yes/no)

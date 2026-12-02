@@ -69,6 +69,10 @@ for i in $(seq 60); do [ $(count "^\[speaking\]") -gt $before ] && break; sleep 
 sleep 0.5; play time; sleep 4
 check "hey jarvis while speaking interrupts it" 'grep -q "\"trigger\": \"interrupt\"" $ACT'
 
+sleep 8; play noisy; sleep 3
+check "in background noise the recording ends when you stop, not at the 15 s limit" \
+  'python3 -c "import json,sys; e=[json.loads(l) for l in open(\"$ACT\")][-1]; sys.exit(not (\"going on\" in e[\"transcript\"].lower() and e[\"audio_s\"] < 5))"'
+
 RUNNING=$(pgrep -f "^\S*python\S* .*-m client\.voice" | grep -vx "$PID" | wc -l)
 check "no other voice client was running" '[ $RUNNING -eq 0 ]'
 stop_client; STOPPED=$?; PID=

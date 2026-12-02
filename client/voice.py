@@ -43,7 +43,7 @@ import sounddevice as sd
 from brain.config import CONFIG
 
 from .brain_link import BrainLink
-from .engines import FRAME, RATE, SpeechToText, TextToSpeech, WakeWord, chime
+from .engines import FRAME, RATE, SpeechToText, TextToSpeech, VoiceDetector, WakeWord, chime
 from .speech import Sentences, is_goodbye
 from .voice_paths import LOG_PATH, SOCKET_PATH, STATE_PATH
 
@@ -170,6 +170,7 @@ class VoiceClient:
         self.wake = WakeWord(cfg) if self.mode == "wake_word" else None
         self.stt = SpeechToText(cfg)
         self.tts = TextToSpeech(cfg)
+        self.vad = VoiceDetector(float(cfg.get("vad_threshold", 0.5)))   # voice vs noise, not loudness
         self.brain = None if echo else BrainLink()
         self.player = Player()
 
@@ -177,7 +178,6 @@ class VoiceClient:
         self.control: queue.Queue = queue.Queue()
         self.state = ""
         self.muted = False
-        self.noise = 100.0                                    # running noise-floor RMS
         self.zero_frames = 0                                  # run of all-zero frames (muted mic?)
         self.silence_notified = False                         # desktop popup at most once per run
         self.turn: Turn | None = None                         # the reply in progress
@@ -254,9 +254,6 @@ class VoiceClient:
                 self.silence_notified = True
                 self._notify(msg)
 
-    def _rms(self, frame) -> float:
-        return float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
-
     def _cancel_turn(self):
         if self.turn is not None:
             self.turn.cancel.set()
@@ -324,15 +321,12 @@ class VoiceClient:
                 self._set_state("idle")
             elif now >= self.listen_from:
                 self.recent.append(frame)
-                loud = self._rms(frame) > max(self.noise * 3, 300)
-                self.loud_run = self.loud_run + 1 if loud else 0
+                talking = self.vad.is_speech(frame)
+                self.loud_run = self.loud_run + 1 if talking else 0
                 if self.loud_run >= 2:                # ~160 ms of voice: you're talking
                     self._listen("followup", None, start=list(self.recent))
             return
 
-        rms = self._rms(frame)
-        if rms < self.noise * 3:
-            self.noise = 0.95 * self.noise + 0.05 * max(rms, 10)
         if fired:
             self._listen("wake", score)
 
@@ -345,6 +339,7 @@ class VoiceClient:
         self.listen_until, self.listen_from = now + window, now + 0.3
         self.recent.clear()
         self.loud_run = 0
+        self.vad.reset()
         if self.wake:
             self.wake.reset()
         self._set_state("listening")
@@ -358,20 +353,20 @@ class VoiceClient:
         else:
             self._drain()
             self._beep(up=True)
+            self.vad.reset()                          # forget "hey Jarvis": only the question counts
             got, heard = [], False
         skip = 0 if start else 3                      # the first frames hold the chime
-        threshold = max(self.noise * 3, 300)
         quiet = 0
         while len(got) < self.max_frames:
             frame = self.frames.get()
             if self._handle_control() is not None or self.muted:
                 break
             got.append(frame)
+            talking = self.vad.is_speech(frame)       # run on every frame, so it keeps context
             if len(got) <= skip:
                 continue
-            loud = self._rms(frame) > threshold
-            heard |= loud
-            quiet = 0 if loud else quiet + 1
+            heard |= talking
+            quiet = 0 if talking else quiet + 1
             if heard and quiet >= self.silence_frames:
                 break
             if not heard and len(got) >= self.no_speech_frames:

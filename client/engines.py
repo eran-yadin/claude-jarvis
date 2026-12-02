@@ -58,6 +58,32 @@ class WakeWord:
         self.model.reset()
 
 
+class VoiceDetector:
+    """Is someone talking right now? Silero VAD (shipped inside faster-whisper), not loudness,
+    so steady background noise (a library, a fan) doesn't count as speech.
+
+    Feed 80 ms frames; it looks at the last ~0.5 s so each call has context."""
+    WINDOW = 512 * 16                                  # 0.51 s, a multiple of silero's 512-sample chunk
+
+    def __init__(self, threshold: float = 0.5):
+        from faster_whisper.vad import get_vad_model
+        self.model = get_vad_model()
+        self.threshold = threshold
+        self.buf = np.zeros(self.WINDOW, np.float32)
+
+    def prob(self, frame: np.ndarray) -> float:
+        x = frame.astype(np.float32) / 32768.0
+        self.buf = np.concatenate([self.buf[len(x):], x])
+        out = np.asarray(self.model(self.buf)).reshape(-1)
+        return float(out[-3:].max())                   # the last ~96 ms = this frame
+
+    def is_speech(self, frame: np.ndarray) -> bool:
+        return self.prob(frame) >= self.threshold
+
+    def reset(self):
+        self.buf[:] = 0
+
+
 class SpeechToText:
     def __init__(self, cfg: dict):
         from faster_whisper import WhisperModel

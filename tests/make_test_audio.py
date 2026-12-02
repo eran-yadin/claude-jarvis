@@ -34,3 +34,12 @@ save("long", [sil(0.5), say("Hey Jarvis."), sil(0.6),
 save("noise", [sil(0.5), say("The weather will be sunny with a light breeze this afternoon."), sil(2)])
 save("followup", [sil(0.3), say("And what about tomorrow morning?"), sil(2)])
 save("thanks", [sil(0.3), say("Thanks, that's all."), sil(2)])
+# speech with bursty background noise (typing / chairs / bags: loud clicks, not voices) and
+# 6 s of it after the words: the recording must end ~0.6 s after you stop, not run to the 15 s limit
+_rng = np.random.default_rng(0)
+_clip = np.concatenate([sil(0.5), say("Hey Jarvis."), sil(0.6), say("What's going on? Everything good?"), sil(6)])
+_noise = _rng.normal(0, 60, len(_clip))
+for _start in np.cumsum(_rng.integers(1600, 4800, 200)):       # a click every 0.1-0.3 s
+    if _start + 320 < len(_clip):
+        _noise[_start:_start + 320] += _rng.normal(0, 2500, 320)
+save("noisy", [np.clip(_clip + _noise, -32768, 32767).astype(np.int16)])
