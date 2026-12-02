@@ -26,7 +26,7 @@ class FakeLLM:
         self.script = list(script)
         self.systems = []
 
-    def chat(self, system, messages, tools):
+    def chat(self, system, messages, tools, on_text=None):
         self.systems.append(system)
         return self.script.pop(0)
 

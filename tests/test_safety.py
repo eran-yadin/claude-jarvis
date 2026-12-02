@@ -37,7 +37,7 @@ class FakeLLM:
     def __init__(self, *script):
         self.script = list(script)
 
-    def chat(self, system, messages, tools):
+    def chat(self, system, messages, tools, on_text=None):
         assert self.script, f"model called more than scripted; last message: {messages[-1]}"
         return self.script.pop(0)
 
@@ -104,7 +104,8 @@ a = Agent(llm=FakeLLM(call("email_read"), call("door_unlock", cid="t2"), say("Th
                       say("Yes to what?")))
 r = a.handle("read my email")
 check("confirm action after untrusted output is refused", ran == [("email_read", {})] and a.pending is None)
-last_results = [m for m in a.messages if m["role"] == "user" and isinstance(m["content"], list)][-1]["content"]
+last_results = [m for m in a.messages if m["role"] == "user" and isinstance(m["content"], list)
+                and m["content"][0].get("type") == "tool_result"][-1]["content"]
 check("...the model is told why", last_results[0]["content"] == safety.REFUSED_TAINTED)
 check("...and a following 'yes' runs nothing", a.handle("yes") is not None and ran == [("email_read", {})])
 ran.clear()

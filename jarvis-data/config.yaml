@@ -9,6 +9,8 @@ llm:
   model: claude-haiku-5-5
   max_tokens: 1024
   max_steps: 8           # hard cap on tool-loop rounds per command (cost guard)
+  effort: low            # low | medium | high: how hard it thinks first. low = fastest spoken replies
+  conversation_idle_minutes: 10   # after this much quiet a new conversation starts (memory + history stay)
 
 voice:                   # used from job 3 (the voice client, client/voice.py)
   listen_mode: wake_word # wake_word | push_to_talk
