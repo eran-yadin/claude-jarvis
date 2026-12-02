@@ -36,8 +36,20 @@ SCHEMAS = [
         },
     },
     {
+        "name": "history_recent",
+        "description": ("List past conversations from the last N hours, oldest first. Use it for "
+                        "questions about time, like 'what did we talk about today / yesterday / this week'."),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "hours": {"type": "number", "description": "how far back, default 24 (a week = 168)"},
+                "limit": {"type": "integer", "description": "max lines, default 40"},
+            },
+        },
+    },
+    {
         "name": "history_search",
-        "description": "Search past conversations by keywords. Returns matching lines, newest first.",
+        "description": "Search past conversations by keywords (topic words, not dates). Returns matching lines, newest first.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -57,6 +69,13 @@ def run(name: str, tool_input: dict) -> str:
         return memory.read(tool_input["name"])
     if name == "memory_write":
         return memory.write(tool_input["name"], tool_input["text"], tool_input.get("mode", "append"))
+    if name == "history_recent":
+        hours = max(0.1, min(float(tool_input.get("hours", 24)), 24 * 31))
+        limit = max(1, min(int(tool_input.get("limit", 40)), 100))
+        rows = history.recent(hours, limit)
+        if not rows:
+            return "no conversations in that time"
+        return "\n".join(f"[{h['ts']}] (conv {h['conversation']}) {h['role']}: {h['text']}" for h in rows)
     if name == "history_search":
         limit = max(1, min(int(tool_input.get("limit", 10)), 30))
         hits = history.search(tool_input["query"], limit)

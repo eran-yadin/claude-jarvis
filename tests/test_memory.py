@@ -62,7 +62,10 @@ assert any(h["conversation"] == a1.conversation_id and h["role"] == "user" for h
 assert "blue drawer" in run_tool("history_search", {"query": "lock drawer"})
 assert run_tool("history_search", {"query": "zebra"}) == "no matches"
 history.search('") OR 1=1 --')   # odd input must not raise
-print("history search OK")
+recent = run_tool("history_recent", {"hours": 1})
+assert "bike lock" in recent and "where is my bike lock code" in recent, recent
+assert recent.index("remember my bike lock") < recent.index("where is my bike lock")   # oldest first
+print("history search + recent OK")
 
 # safety: memory names cannot escape memory/
 for bad in ("../secrets.env", "/etc/passwd", "core/../../x", ""):

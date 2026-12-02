@@ -6,7 +6,7 @@ Search uses SQLite FTS5.
 """
 import sqlite3
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .config import DATA_DIR
 
@@ -72,3 +72,13 @@ def search(query: str, limit: int = 10) -> list[dict]:
                WHERE messages_fts MATCH ? ORDER BY m.id DESC LIMIT ?""",
             (fts_query, limit)).fetchall()
     return [{"ts": ts, "role": role, "text": text, "conversation": cid} for ts, role, text, cid in rows]
+
+
+def recent(hours: float = 24, limit: int = 40) -> list[dict]:
+    """Messages from the last `hours`, oldest first (the newest `limit` of them)."""
+    since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+    with _connect() as conn:
+        rows = conn.execute(
+            """SELECT ts, role, text, conversation_id FROM messages WHERE ts >= ?
+               ORDER BY id DESC LIMIT ?""", (since, limit)).fetchall()
+    return [{"ts": ts, "role": role, "text": text, "conversation": cid} for ts, role, text, cid in reversed(rows)]
