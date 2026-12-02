@@ -8,7 +8,13 @@ cd "$(dirname "$0")/.."
 T=$(mktemp -d); LOG=$T/client.log; FAIL=0
 M1=$(pactl load-module module-null-sink sink_name=jarvis_test_mic sink_properties=device.description=jarvis_test_mic)
 M2=$(pactl load-module module-null-sink sink_name=jarvis_test_out sink_properties=device.description=jarvis_test_out)
-cleanup() { [ -n "${PID:-}" ] && kill -INT $PID 2>/dev/null; sleep 0.5; pactl unload-module $M1; pactl unload-module $M2; rm -rf "$T"; }
+stop_client() {   # Ctrl-C, wait up to 5 s, then force: never leave a client running
+  [ -n "${PID:-}" ] || return 0
+  kill -INT $PID 2>/dev/null
+  for i in $(seq 50); do kill -0 $PID 2>/dev/null || return 0; sleep 0.1; done
+  echo "client ignored Ctrl-C, killing it"; kill -KILL $PID 2>/dev/null; return 1
+}
+cleanup() { stop_client; pactl unload-module $M1; pactl unload-module $M2; rm -rf "$T"; }
 trap cleanup EXIT
 play() { PULSE_SINK=jarvis_test_mic paplay "$T/$1.wav"; }
 count() { grep -a -c -- "$1" $LOG; }
@@ -39,6 +45,11 @@ for i in $(seq 60); do [ $(count "^\[speaking\]") -gt $before ] && break; sleep 
 sleep 0.5; play time; sleep 4
 check "hey jarvis while speaking interrupts it" '[ $(grep -a -A1 "^\[speaking\]" $LOG | grep -ac "^\[recording\]") -ge 1 ]'
 
+RUNNING=$(pgrep -f "^\S*python\S* .*-m client\.voice" | grep -vx "$PID" | wc -l)
+check "no other voice client was running" '[ $RUNNING -eq 0 ]'
+stop_client; STOPPED=$?; PID=
+check "client quits cleanly on Ctrl-C" '[ $STOPPED -eq 0 ] && ! pgrep -f "^\S*python\S* .*-m client\.voice" >/dev/null'
+check "control socket removed on exit" '[ ! -e "$XDG_RUNTIME_DIR/jarvis-voice.sock" ]'
 check "no audio errors or crashes" '[ $(grep -acE "pa_linux_alsa|Traceback|Fatal Python error" $LOG) -eq 0 ]'
 [ $FAIL -eq 0 ] && echo "ALL OK" || { echo "--- client log"; cat $LOG; }
 exit $FAIL

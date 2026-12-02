@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import queue
+import signal
 import socket
 import subprocess
 import threading
@@ -36,6 +37,25 @@ from .voice_paths import LOG_PATH, SOCKET_PATH, STATE_PATH
 log = logging.getLogger("jarvis.voice")
 
 FRAME_S = FRAME / RATE                               # 0.08 s
+
+
+def bind_control() -> socket.socket:
+    """Take the control socket, or refuse to start if another client holds it."""
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        probe.connect(str(SOCKET_PATH))
+        raise SystemExit("another Jarvis voice client is already running "
+                         "(python -m client.ctl status)")
+    except (FileNotFoundError, ConnectionRefusedError):
+        pass                                          # none, or a stale file from a crash
+    finally:
+        probe.close()
+    SOCKET_PATH.unlink(missing_ok=True)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(str(SOCKET_PATH))
+    os.chmod(SOCKET_PATH, 0o600)
+    srv.listen(4)
+    return srv
 
 
 class Player:
@@ -107,6 +127,7 @@ class VoiceClient:
         self.muted = False
         self.noise = 100.0                                    # running noise-floor RMS
         self.zero_frames = 0                                  # run of all-zero frames (muted mic?)
+        self.silence_notified = False                         # desktop popup at most once per run
         self._set_state("idle")
 
     # --- plumbing -------------------------------------------------------
@@ -126,12 +147,7 @@ class VoiceClient:
         while not self.frames.empty():
             self.frames.get_nowait()
 
-    def _control_server(self):
-        SOCKET_PATH.unlink(missing_ok=True)
-        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(str(SOCKET_PATH))
-        os.chmod(SOCKET_PATH, 0o600)
-        srv.listen(4)
+    def _control_server(self, srv: socket.socket):
         while True:
             conn, _ = srv.accept()
             with conn:
@@ -171,7 +187,9 @@ class VoiceClient:
         if self.zero_frames == 40:
             msg = "the mic gives pure silence - is it muted? (pactl set-source-mute @DEFAULT_SOURCE@ 0)"
             print(f"  WARNING: {msg}", flush=True)
-            self._notify(msg)
+            if not self.silence_notified:
+                self.silence_notified = True
+                self._notify(msg)
 
     # --- control --------------------------------------------------------
     def _handle_control(self) -> str | None:
@@ -194,8 +212,8 @@ class VoiceClient:
         return ptt
 
     # --- main loop ------------------------------------------------------
-    def run(self):
-        threading.Thread(target=self._control_server, daemon=True).start()
+    def run(self, srv: socket.socket):
+        threading.Thread(target=self._control_server, args=(srv,), daemon=True).start()
         how = "say 'hey Jarvis'" if self.mode == "wake_word" else "run: python -m client.ctl ptt"
         print(f"ready ({how}). Ctrl-C to quit.", flush=True)
         with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME,
@@ -302,13 +320,22 @@ def main():
     if args.list_devices:
         print(sd.query_devices())
         return
-    client = VoiceClient(CONFIG["voice"], echo=args.echo, mode=args.mode)
+    def on_term(*_):
+        raise KeyboardInterrupt                           # `kill` quits cleanly, like Ctrl-C
+    signal.signal(signal.SIGTERM, on_term)
+    # a client started in the background (`&` in a script) inherits "ignore Ctrl-C";
+    # take it back, or the client can never be stopped politely
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    srv = bind_control()                                  # before anything writes the state file
+    client = None
     try:
-        client.run()
+        client = VoiceClient(CONFIG["voice"], echo=args.echo, mode=args.mode)
+        client.run(srv)
     except KeyboardInterrupt:
         print()
     finally:
-        client.player.stop()
+        if client:
+            client.player.stop()
         SOCKET_PATH.unlink(missing_ok=True)
         STATE_PATH.unlink(missing_ok=True)
 
