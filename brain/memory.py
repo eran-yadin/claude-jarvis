@@ -4,6 +4,7 @@ Readable and hand-editable on purpose. `core.md` is loaded into every
 conversation; other files are listed by name and read on demand.
 """
 import re
+from datetime import datetime
 from pathlib import Path
 
 from .config import DATA_DIR
@@ -48,6 +49,10 @@ def write(name: str, text: str, mode: str = "append") -> str:
     new = text.strip() + "\n" if mode == "replace" else (old.rstrip() + "\n" if old.strip() else "") + text.strip() + "\n"
     if len(new) > FILE_MAX_CHARS:
         raise ValueError(f"{p.name} would be over {FILE_MAX_CHARS} chars; tidy it with mode=replace")
+    if mode == "replace" and old.strip():          # keep the old version, so replace is undoable
+        backup = MEMORY_DIR / ".history" / f"{p.stem}.{datetime.now():%Y%m%d-%H%M%S}.md"
+        backup.parent.mkdir(exist_ok=True)
+        backup.write_text(old, encoding="utf-8")
     p.write_text(new, encoding="utf-8")
     return f"saved to {p.name} ({len(new)} chars)"
 

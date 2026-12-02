@@ -24,5 +24,8 @@ voice:                   # used from job 3 (the voice client, client/voice.py)
   input_device: null     # null = system default mic
   push_to_talk_input: control_socket   # `python -m client.ctl ptt` (hotkey now, hardware button later)
 
+safety:                  # job 4: action tiers, see brain/safety.py
+  confirm_timeout_seconds: 60   # a "should I ...?" question expires after this
+
 pc_control:              # used from job 4
   allowed_apps: []

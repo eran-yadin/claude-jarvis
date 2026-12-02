@@ -1,6 +1,16 @@
 """Memory + history tools (job 2)."""
 from .. import history, memory
 
+TIERS = {
+    "memory_list": "read",
+    "memory_read": "read",
+    "memory_write": "reversible",     # replace keeps the old file in memory/.history/
+    "history_recent": "read",
+    "history_search": "read",
+}
+# history can quote things Jarvis read aloud earlier (emails, web), so it counts as outside content
+UNTRUSTED = {"history_recent", "history_search"}
+
 SCHEMAS = [
     {
         "name": "memory_list",

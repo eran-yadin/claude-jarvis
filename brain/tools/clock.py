@@ -1,6 +1,8 @@
 """Dummy tool that proves the tool path works (job 1)."""
 from datetime import datetime
 
+TIER = "read"
+
 SCHEMA = {
     "name": "get_time",
     "description": "Get the current local date and time.",
