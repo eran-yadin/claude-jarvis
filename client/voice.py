@@ -66,6 +66,7 @@ class Player:
         self.audio, self.pos = audio.astype(np.float32), 0
         self.done.clear()
         self.stream = sd.OutputStream(samplerate=rate, channels=1, dtype="float32",
+                                      device=os.environ.get("JARVIS_OUTPUT_DEVICE") or None,
                                       callback=self._callback, finished_callback=self.done.set)
         self.stream.start()
 

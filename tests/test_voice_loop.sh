@@ -16,7 +16,7 @@ check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; FAIL=1; fi; }
 ctl() { .venv/bin/python -m client.ctl "$1" >/dev/null; }
 
 .venv/bin/python -m tests.make_test_audio "$T" en_US-ryan-high 2>/dev/null || .venv/bin/python -m tests.make_test_audio "$T"
-PULSE_SOURCE=jarvis_test_mic.monitor PULSE_SINK=jarvis_test_out JARVIS_INPUT_DEVICE=pulse PYTHONUNBUFFERED=1 \
+PULSE_SOURCE=jarvis_test_mic.monitor PULSE_SINK=jarvis_test_out JARVIS_INPUT_DEVICE=pulse JARVIS_OUTPUT_DEVICE=pulse PYTHONUNBUFFERED=1 \
   .venv/bin/python -X faulthandler -m client.voice --echo > $LOG 2>&1 &
 PID=$!
 for i in $(seq 120); do grep -aq ready $LOG && break; sleep 0.5; done
