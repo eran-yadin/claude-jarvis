@@ -32,3 +32,5 @@ save("time", [sil(1), say("Hey Jarvis."), sil(0.6), say("What time is it?"), sil
 save("long", [sil(0.5), say("Hey Jarvis."), sil(0.6),
               say("Tell me a long story about the history of the steam engine and the industrial revolution in England."), sil(2)])
 save("noise", [sil(0.5), say("The weather will be sunny with a light breeze this afternoon."), sil(2)])
+save("followup", [sil(0.3), say("And what about tomorrow morning?"), sil(2)])
+save("thanks", [sil(0.3), say("Thanks, that's all."), sil(2)])

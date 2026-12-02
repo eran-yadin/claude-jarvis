@@ -20,9 +20,12 @@ play() { PULSE_SINK=jarvis_test_mic paplay "$T/$1.wav"; }
 count() { grep -a -c -- "$1" $LOG; }
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; FAIL=1; fi; }
 ctl() { .venv/bin/python -m client.ctl "$1" >/dev/null; }
+waitfor() { for i in $(seq $(( $3 * 10 ))); do [ $(count "$1") -ge $2 ] && return 0; sleep 0.1; done; return 1; }
+state() { cat "$XDG_RUNTIME_DIR/jarvis-voice.state" 2>/dev/null; }
+ACT=$T/state/jarvis/activations.jsonl   # the test's own activation log, not the real one
 
 .venv/bin/python -m tests.make_test_audio "$T" en_US-ryan-high 2>/dev/null || .venv/bin/python -m tests.make_test_audio "$T"
-PULSE_SOURCE=jarvis_test_mic.monitor PULSE_SINK=jarvis_test_out JARVIS_INPUT_DEVICE=pulse JARVIS_OUTPUT_DEVICE=pulse PYTHONUNBUFFERED=1 \
+XDG_STATE_HOME=$T/state PULSE_SOURCE=jarvis_test_mic.monitor PULSE_SINK=jarvis_test_out JARVIS_INPUT_DEVICE=pulse JARVIS_OUTPUT_DEVICE=pulse PYTHONUNBUFFERED=1 \
   .venv/bin/python -X faulthandler -m client.voice --echo > $LOG 2>&1 &
 PID=$!
 for i in $(seq 120); do grep -aq ready $LOG && break; sleep 0.5; done
@@ -36,14 +39,35 @@ check "wake word -> transcript" 'grep -aiq "you: what time is it" $LOG'
 ctl mute; play time; sleep 2; ctl unmute; sleep 0.5
 check "muted ignores the wake word" '[ $(count "you: ") -eq 1 ]'
 
+L=$(count "^\[listening\]")
 ctl ptt; play noise; sleep 3
-check "push-to-talk records without the wake word" 'grep -aiq "you: the weather will be sunny" $LOG'
+check "push-to-talk records without the wake word" 'grep -aiq "you: the .* will be sunny" $LOG'
+check "reply is spoken as it streams (first-audio time logged)" 'grep -aq "first audio [0-9]* ms" $LOG'
+
+waitfor "^\[listening\]" $((L + 1)) 15
+check "after a reply he keeps listening" '[ "$(state)" = listening ]'
+L=$(count "^\[listening\]"); play followup; sleep 4
+check "follow-up works without the wake word" 'grep -aiq "you: and what about tomorrow" $LOG'
+check "...and is logged as a follow-up" 'grep -q "\"trigger\": \"followup\"" $ACT'
+
+waitfor "^\[listening\]" $((L + 1)) 15
+play thanks; sleep 3
+check "\"thanks, that's all\" ends the conversation" 'grep -aq "(goodbye)" $LOG && ! grep -aiq "you: thanks" $LOG'
+check "...and he waits for the wake word again" '[ "$(state)" = idle ]'
+n=$(count "you: "); play followup; sleep 3
+check "no follow-up once the conversation ended" '[ $(count "you: ") -eq $n ]'
+
+L=$(count "^\[listening\]"); play time
+waitfor "^\[listening\]" $((L + 1)) 15; sleep 7
+check "the follow-up window closes by itself" '[ "$(state)" = idle ]'
+n=$(count "you: "); play followup; sleep 3
+check "...and speech after it is ignored" '[ $(count "you: ") -eq $n ]'
 
 before=$(count "^\[speaking\]")
 play long
 for i in $(seq 60); do [ $(count "^\[speaking\]") -gt $before ] && break; sleep 0.1; done
 sleep 0.5; play time; sleep 4
-check "hey jarvis while speaking interrupts it" '[ $(grep -a -A1 "^\[speaking\]" $LOG | grep -ac "^\[recording\]") -ge 1 ]'
+check "hey jarvis while speaking interrupts it" 'grep -q "\"trigger\": \"interrupt\"" $ACT'
 
 RUNNING=$(pgrep -f "^\S*python\S* .*-m client\.voice" | grep -vx "$PID" | wc -l)
 check "no other voice client was running" '[ $RUNNING -eq 0 ]'
