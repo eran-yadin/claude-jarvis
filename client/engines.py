@@ -7,6 +7,7 @@ Audio format everywhere: 16 kHz mono int16, in 80 ms frames (1280 samples),
 which is what openWakeWord expects.
 """
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -74,18 +75,62 @@ class SpeechToText:
         return " ".join(s.text.strip() for s in segments).strip()
 
 
+KOKORO_FILES = {   # github.com/thewh1teagle/kokoro-onnx release model-files-v1.0, pinned by hash
+    "kokoro-v1.0.onnx": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+    "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+}
+KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+
+
+def is_kokoro(voice: str) -> bool:
+    """Kokoro voices look like 'bm_daniel'; piper voices like 'en_GB-alan-medium'."""
+    return re.fullmatch(r"[a-z]{2}_[a-z]+", voice) is not None
+
+
 class TextToSpeech:
+    """Local text-to-speech. The voice name picks the engine:
+    kokoro ('bm_daniel': natural, ~0.4x real time on the laptop CPU) or
+    piper ('en_GB-alan-medium': robotic but ~20x faster). If the chosen voice can't
+    load, it falls back to tts_fallback_voice so Jarvis never goes mute."""
     def __init__(self, cfg: dict):
-        from piper import PiperVoice
-        name = cfg.get("tts_voice", "en_GB-alan-medium")
-        path = models_dir(cfg) / "piper" / f"{name}.onnx"
-        if not path.exists():
-            raise FileNotFoundError(f"no piper voice {path} - run: python -m client.setup_models")
-        self.voice = PiperVoice.load(str(path))
-        self.rate = self.voice.config.sample_rate
+        name = cfg.get("tts_voice", "bm_daniel")
+        try:
+            self._load(cfg, name)
+        except Exception as e:
+            fallback = cfg.get("tts_fallback_voice", "en_GB-alan-medium")
+            if fallback == name:
+                raise
+            log.warning("voice %s failed (%s), using %s", name, e, fallback)
+            print(f"  WARNING: voice {name} failed to load ({e}); using {fallback}", flush=True)
+            self._load(cfg, fallback)
+
+    def _load(self, cfg: dict, name: str):
+        self.name = name
+        self.speed = float(cfg.get("tts_speed", 1.0))
+        if is_kokoro(name):
+            from kokoro_onnx import Kokoro
+            d = models_dir(cfg) / "kokoro"
+            missing = [f for f in KOKORO_FILES if not (d / f).exists()]
+            if missing:
+                raise FileNotFoundError(f"no kokoro model in {d} - run: python -m client.setup_models")
+            self.kokoro = Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin"))
+            self.lang = "en-gb" if name[0] == "b" else "en-us"
+            self.rate = 24000
+            self.kokoro.create("Ready.", voice=name, speed=self.speed, lang=self.lang)   # warm up + check the voice
+        else:
+            from piper import PiperVoice
+            path = models_dir(cfg) / "piper" / f"{name}.onnx"
+            if not path.exists():
+                raise FileNotFoundError(f"no piper voice {path} - run: python -m client.setup_models")
+            self.kokoro = None
+            self.voice = PiperVoice.load(str(path))
+            self.rate = self.voice.config.sample_rate
 
     def synth(self, text: str) -> np.ndarray:
         """Text -> float32 mono at self.rate."""
+        if self.kokoro is not None:
+            audio, _ = self.kokoro.create(text, voice=self.name, speed=self.speed, lang=self.lang)
+            return np.asarray(audio, dtype=np.float32)
         chunks = [c.audio_float_array for c in self.voice.synthesize(text)]
         return np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, np.float32)
 

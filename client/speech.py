@@ -22,10 +22,12 @@ class Sentences:
     min_chars keeps tiny fragments ("Dr.", "e.g.") from becoming their own clip;
     a very long sentence is cut at a comma so the speaker isn't left waiting.
     """
-    def __init__(self, min_chars: int = 12, long_chars: int = 160):
+    def __init__(self, min_chars: int = 12, long_chars: int = 160, first_comma_chars: int = 25):
         self.buf = ""
         self.min_chars = min_chars
         self.long_chars = long_chars
+        self.first_comma_chars = first_comma_chars   # the first chunk may end at a comma: he starts sooner
+        self.first = True
 
     def feed(self, piece: str) -> list[str]:
         self.buf += piece
@@ -37,11 +39,16 @@ class Sentences:
             chunk, self.buf = self.buf[:cut], self.buf[cut:]
             if clean(chunk):
                 out.append(clean(chunk))
+                self.first = False
 
     def _cut(self) -> int | None:
         for m in _END.finditer(self.buf):
             if m.end() >= self.min_chars:
                 return m.end()
+        if self.first:
+            for m in _COMMA.finditer(self.buf):
+                if m.end() >= self.first_comma_chars:
+                    return m.end()
         if len(self.buf) > self.long_chars:
             commas = [m.end() for m in _COMMA.finditer(self.buf) if m.end() >= self.min_chars]
             if commas:

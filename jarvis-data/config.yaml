@@ -22,7 +22,9 @@ voice:                   # used from job 3 (the voice client, client/voice.py)
   follow_up_seconds: 6   # after a reply, keep listening this long for a follow-up (no wake word). 0 = off
   follow_up_question_seconds: 10   # same, when he just asked you something (like a yes/no)
   stt_model: base.en     # faster-whisper; base.en ~0.6 s on the laptop CPU, small.en ~1.5 s
-  tts_voice: en_GB-alan-medium
+  tts_voice: bm_daniel   # kokoro (natural): bm_daniel, bm_george, bm_lewis, bm_fable, am_michael. piper (fast, robotic): en_GB-alan-medium
+  tts_fallback_voice: en_GB-alan-medium   # used if tts_voice can't load
+  tts_speed: 1.0
   models_dir: ~/.local/share/jarvis/models   # local, outside the repo
   chime: true
   input_device: null     # null = system default mic
