@@ -1,0 +1,21 @@
+# Jarvis brain as a user service (survives logout and reboot with linger on).
+# Install:  cp deploy/jarvis-brain.service ~/.config/systemd/user/
+#           systemctl --user daemon-reload && systemctl --user enable --now jarvis-brain
+#           loginctl enable-linger      # once, so it runs with nobody logged in
+[Unit]
+Description=Jarvis brain (Claude API, memory, tools)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Projects/claude-jarvis
+# localhost only: clients come in over an ssh tunnel (Tailscale + TLS is job 5)
+ExecStart=%h/Projects/claude-jarvis/.venv/bin/uvicorn brain.main:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:%h/Projects/claude-jarvis/jarvis-data/logs/brain.log
+StandardError=append:%h/Projects/claude-jarvis/jarvis-data/logs/brain.log
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target
