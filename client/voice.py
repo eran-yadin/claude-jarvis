@@ -105,6 +105,7 @@ class VoiceClient:
         self.state = ""
         self.muted = False
         self.noise = 100.0                                    # running noise-floor RMS
+        self.zero_frames = 0                                  # run of all-zero frames (muted mic?)
         self._set_state("idle")
 
     # --- plumbing -------------------------------------------------------
@@ -158,6 +159,19 @@ class VoiceClient:
         except Exception:
             log.exception("could not write the activation log")
 
+    def _check_silence(self, frame):
+        """A real mic is never exactly 0. ~3 s of pure zeros = muted at the system level."""
+        if frame.any():
+            if self.zero_frames >= 40:
+                print("  (mic is back)", flush=True)
+            self.zero_frames = 0
+            return
+        self.zero_frames += 1
+        if self.zero_frames == 40:
+            msg = "the mic gives pure silence - is it muted? (pactl set-source-mute @DEFAULT_SOURCE@ 0)"
+            print(f"  WARNING: {msg}", flush=True)
+            self._notify(msg)
+
     # --- control --------------------------------------------------------
     def _handle_control(self) -> str | None:
         """Apply mute commands; return 'ptt' if a push-to-talk press is waiting."""
@@ -187,6 +201,7 @@ class VoiceClient:
                             device=os.environ.get("JARVIS_INPUT_DEVICE") or self.cfg.get("input_device"), callback=self._on_audio):
             while True:
                 frame = self.frames.get()
+                self._check_silence(frame)
                 if self._handle_control() == "ptt":
                     self._listen("ptt", None)
                     continue

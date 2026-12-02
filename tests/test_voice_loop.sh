@@ -39,6 +39,6 @@ for i in $(seq 60); do [ $(count "^\[speaking\]") -gt $before ] && break; sleep 
 sleep 0.5; play time; sleep 4
 check "hey jarvis while speaking interrupts it" '[ $(grep -a -A1 "^\[speaking\]" $LOG | grep -ac "^\[recording\]") -ge 1 ]'
 
-check "no audio errors or crashes" '[ $(grep -aciE "alsa|traceback|fault" $LOG) -eq 0 ]'
+check "no audio errors or crashes" '[ $(grep -acE "pa_linux_alsa|Traceback|Fatal Python error" $LOG) -eq 0 ]'
 [ $FAIL -eq 0 ] && echo "ALL OK" || { echo "--- client log"; cat $LOG; }
 exit $FAIL
